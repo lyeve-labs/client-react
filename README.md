@@ -46,8 +46,9 @@ One provider at the root, typed hooks everywhere else. No boilerplate.
 loading, refetch }`. Preserves existing data on fetch errors to prevent UI flash.
 - **useMutation:** mutation hook returning `[trigger, state]`. Loading/error/data
   tracked per invocation.
-- **Stale-closure safe:** client re-creates when `baseUrl` or `getHeaders` change,
-  so hooks always see the latest config.
+- **Stable client:** the client changes only with `baseUrl`. Each request reads the
+  latest `getHeaders`, so an inline function sends fresh headers without a refetch.
+  A query that runs again aborts the request it replaces.
 
 ## Requirements
 

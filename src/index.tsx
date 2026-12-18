@@ -33,6 +33,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -74,25 +75,30 @@ export function CmsProvider({
 }
 
 /**
- * Returns a memoized HttpClient instance configured from the nearest
- * {@link CmsProvider}.
+ * Returns a fetch function configured from the nearest {@link CmsProvider}.
+ * It changes only with `baseUrl`, so a parent that passes a new `getHeaders`
+ * on every render does not make every query fetch again.
  */
-function useClient(): HttpClient {
+function useSend(): typeof fetch {
   const config = useContext(CmsContext);
   if (!config) {
     throw new Error("CmsProvider must wrap your component tree");
   }
-  // Re-create when config changes so getHeaders/auth tokens stay current.
-  return useMemo(() => {
-    const base = config.baseUrl ?? "";
-    return createClient((url, init) => {
+  // Each request reads the latest getHeaders, so a refreshed token is sent
+  // without a new client.
+  const getHeaders = useRef(config.getHeaders);
+  getHeaders.current = config.getHeaders;
+  const base = config.baseUrl ?? "";
+  return useCallback(
+    (url: RequestInfo | URL, init?: RequestInit) => {
       const fullUrl = typeof url === "string" ? `${base}${url}` : url;
       return fetch(fullUrl, {
         ...init,
-        headers: { ...init?.headers, ...config.getHeaders?.() },
+        headers: { ...init?.headers, ...getHeaders.current?.() },
       });
-    });
-  }, [config.baseUrl, config.getHeaders]);
+    },
+    [base],
+  );
 }
 
 // Hooks
@@ -120,7 +126,8 @@ export function useQuery<T>(
   fetcher: (client: HttpClient) => Promise<T>,
   deps: unknown[] = [],
 ): AsyncState<T> & { refetch: () => void } {
-  const client = useClient();
+  const send = useSend();
+  const current = useRef<AbortController | null>(null);
   const [state, setState] = useState<AsyncState<T>>({
     data: null,
     error: null,
@@ -128,18 +135,39 @@ export function useQuery<T>(
   });
 
   const run = useCallback(() => {
+    // A newer run supersedes this one, so its answer must not land after it.
+    current.current?.abort();
+    const controller = new AbortController();
+    current.current = controller;
+    // The client always passes a signal of its own, its request timeout, so
+    // the run's signal joins it rather than replacing it.
+    const client = createClient((url, init) =>
+      send(url, {
+        ...init,
+        signal: init?.signal
+          ? AbortSignal.any([init.signal, controller.signal])
+          : controller.signal,
+      }),
+    );
     setState((s) => ({ ...s, loading: true }));
 
     fetcher(client)
-      .then((data) => setState({ data, error: null, loading: false }))
-      .catch((error) =>
-        setState((s) => ({ ...s, error: error as Error, loading: false })),
-      );
+      .then((data) => {
+        if (!controller.signal.aborted) {
+          setState({ data, error: null, loading: false });
+        }
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) {
+          setState((s) => ({ ...s, error: error as Error, loading: false }));
+        }
+      });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client, ...deps]);
+  }, [send, ...deps]);
 
   useEffect(() => {
     run();
+    return () => current.current?.abort();
   }, [run]);
 
   return { ...state, refetch: run };
@@ -161,7 +189,8 @@ export function useQuery<T>(
 export function useMutation<T, V>(
   mutator: (client: HttpClient, vars: V) => Promise<T>,
 ): [(vars: V) => Promise<T>, AsyncState<T>] {
-  const client = useClient();
+  const send = useSend();
+  const client = useMemo(() => createClient(send), [send]);
   const [state, setState] = useState<AsyncState<T>>({
     data: null,
     error: null,
