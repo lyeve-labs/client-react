@@ -262,6 +262,39 @@ describe("useQuery when a run is superseded", () => {
     expect(result.current.data).toEqual({ run: 2 });
   });
 
+  it("resolves and drops a superseded answer without AbortSignal.any", async () => {
+    const any = Object.getOwnPropertyDescriptor(AbortSignal, "any");
+    Reflect.deleteProperty(AbortSignal, "any");
+    try {
+      expect(typeof AbortSignal.any).toBe("undefined");
+      let answerFirst: (r: Response) => void = () => {};
+      const fetchMock = vi
+        .fn()
+        .mockImplementationOnce(
+          () => new Promise<Response>((resolve) => (answerFirst = resolve)),
+        )
+        .mockImplementation(async () => json({ run: 2 }));
+      vi.stubGlobal("fetch", fetchMock);
+
+      const { result } = renderHook(
+        () => useQuery((c) => c.get<{ run: number }>("/test")),
+        { wrapper: wrapper() },
+      );
+      await act(async () => {
+        result.current.refetch();
+      });
+      await vi.waitFor(() => expect(result.current.data).toEqual({ run: 2 }));
+      await act(async () => {
+        answerFirst(json({ run: 1 }));
+      });
+
+      expect(result.current.error).toBeNull();
+      expect(result.current.data).toEqual({ run: 2 });
+    } finally {
+      if (any) Object.defineProperty(AbortSignal, "any", any);
+    }
+  });
+
   it("aborts the request in flight on unmount", () => {
     const fetchMock = vi.fn(() => new Promise<Response>(() => {}));
     vi.stubGlobal("fetch", fetchMock);

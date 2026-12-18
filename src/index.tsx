@@ -140,13 +140,17 @@ export function useQuery<T>(
     const controller = new AbortController();
     current.current = controller;
     // The client always passes a signal of its own, its request timeout, so
-    // the run's signal joins it rather than replacing it.
+    // the run's signal joins it rather than replacing it. Browsers before
+    // AbortSignal.any keep the timeout alone: the request is not canceled,
+    // and the aborted check below still drops its answer.
     const client = createClient((url, init) =>
       send(url, {
         ...init,
-        signal: init?.signal
-          ? AbortSignal.any([init.signal, controller.signal])
-          : controller.signal,
+        signal: !init?.signal
+          ? controller.signal
+          : typeof AbortSignal.any === "function"
+            ? AbortSignal.any([init.signal, controller.signal])
+            : init.signal,
       }),
     );
     setState((s) => ({ ...s, loading: true }));
