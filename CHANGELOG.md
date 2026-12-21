@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.10] - 2026-12-21
+
+### Fixed
+- Queries no longer throw in browsers without `AbortSignal.any`, those before Safari 17.4, Chrome 116 and Firefox 124. They keep the client's timeout alone, and an answer to a superseded query is still dropped.
+- The provider keeps one client across renders of its parent, so passing `getHeaders` inline, as the README shows, no longer makes every query fetch again. A query that runs again aborts the request it replaces, and an unmount aborts the request in flight.
+
+### Changed
+- The package is developed, tested and built on Node 26.15.1. It still supports Node 24 or later for the people who install it, and its built output is unchanged.
+
+### Security
+- The development tools moved past the Vite dev server advisory. None of them ships in the package.
+
 ## [0.2.9] - 2026-10-22
 
 ### Changed
