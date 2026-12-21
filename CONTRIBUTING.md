@@ -11,7 +11,7 @@ pnpm test         # verify everything works
 
 You'll need:
 
-- **Node 26.12.1**, the version `mise.toml` pins and CI runs
+- **Node 26.15.1**, the version `mise.toml` pins and CI runs
 - **pnpm 11.25.0** (the `packageManager` field pins it)
 
 pnpm is the only package manager for working on this repository. The published
@@ -21,18 +21,17 @@ package still supports Node 24 or newer, installed with any package manager.
 
 ```
 src/
-  index.ts           # public API (re-exports)
-  provider.tsx       # CmsProvider context
-  hooks.ts           # useQuery, useMutation
-tests/               # vitest test suite
+  index.tsx          # CmsProvider, useQuery, useMutation
+tests/
+  index.test.ts      # vitest test suite
 ```
 
 ## Coding conventions
 
 - TypeScript everywhere. No plain `.js` files.
-- One export entry point via `src/index.ts`. Don't deep-import internals.
+- One export entry point, `src/index.tsx`. Don't deep-import internals.
 - React hooks follow the standard rules of hooks. Test with `@testing-library/react`.
-- Tests live in `tests/`, named `*.test.tsx`.
+- Tests live in `tests/`, named `*.test.ts`. Vitest runs no other name.
 - Run `pnpm format` before committing. CI checks formatting.
 
 ## Verifying changes
@@ -72,14 +71,19 @@ We use Conventional Commits:
 - `chore: bump dependencies`
 - `docs: update README example`
 
-One logical change per commit. Squash before merging if a PR has noise.
+One logical change per commit. Both trunks take merge commits only, so a PR is
+never squash merged or rebase merged. Tidy a noisy branch before review.
 
 ## Releases
 
-Releases are cut from `main` after the changelog section is moved out of
-`[Unreleased]` and the version is bumped in `package.json`. Tag the commit
-`v<version>` and push. CI handles the npm publish.
+A maintainer cuts each release on `main`:
+
+1. The changelog section moves out of `[Unreleased]`.
+2. `package.json` takes the new version in the same commit.
+3. That commit gets an annotated `v<version>` tag.
+4. A maintainer publishes the package to npm. CI does not publish.
 
 ## Questions
 
-Open an issue with the `question` label, or reach out in the LyEve Discord.
+Open an issue with the bug report or feature request form. Report a security
+problem privately, as [`SECURITY.md`](SECURITY.md) describes.

@@ -5,34 +5,58 @@ React hooks for the LyEve Core. Typed, reactive data fetching built on
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![React](https://img.shields.io/badge/React-18+-61dafb.svg)](https://react.dev)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178c6.svg)](https://www.typescriptlang.org)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178c6.svg)](https://www.typescriptlang.org)
 
-```bash
-pnpm add @lyeve-labs/client @lyeve-labs/client-react
-```
+## Quick start
 
-```tsx
-import { CmsProvider, useQuery, useMutation } from "@lyeve-labs/client-react";
-import { getSchemas, upsertSchema } from "@lyeve-labs/client-rest";
-import type { Schema } from "@lyeve-labs/client";
+1. Install the client, the hooks and the REST helpers the examples call:
 
-function App() {
-  return (
-    <CmsProvider config={{ baseUrl: "https://cms.example.com" }}>
-      <SchemaManager />
-    </CmsProvider>
-  );
-}
+   ```bash
+   pnpm add @lyeve-labs/client @lyeve-labs/client-react @lyeve-labs/client-rest
+   ```
 
-function SchemaManager() {
-  const { data, loading } = useQuery((client) => getSchemas(client));
-  const [save, { loading: saving }] = useMutation((client, schema: Schema) =>
-    upsertSchema(schema, client),
-  );
-  if (loading || saving) return <p>Loading...</p>;
-  return <p>{data?.length ?? 0} schemas</p>;
-}
-```
+2. Get an admin token. The schema routes are admin routes, so a request without
+   one fails. Send the admin's email and password to your instance:
+
+   ```bash
+   curl -s https://cms.example.com/api/admin/auth/login \
+     -H 'Content-Type: application/json' \
+     -d '{"email":"you@example.com","password":"<your-password>"}'
+   ```
+
+   The `token` field of the answer is the token.
+
+3. Wrap your app in `CmsProvider` and read data with `useQuery`. Here
+   `getToken` stands for wherever your app keeps the token:
+
+   ```tsx
+   import { CmsProvider, useQuery } from "@lyeve-labs/client-react";
+   import { getSchemas } from "@lyeve-labs/client-rest";
+
+   function App() {
+     return (
+       <CmsProvider
+         config={{
+           baseUrl: "https://cms.example.com",
+           getHeaders: () => ({ Authorization: `Bearer ${getToken()}` }),
+         }}
+       >
+         <SchemaCount />
+       </CmsProvider>
+     );
+   }
+
+   function SchemaCount() {
+     const { data, error, loading } = useQuery((client) => getSchemas(client));
+     if (loading) return <p>Loading...</p>;
+     if (error) return <p>Error: {error.message}</p>;
+     return <p>{data?.length ?? 0} schemas</p>;
+   }
+   ```
+
+4. Open the page. It shows the number of schemas on the instance, such as
+   `22 schemas`. A missing or expired token shows
+   `Error: authentication required`.
 
 One provider at the root, typed hooks everywhere else. No boilerplate.
 
@@ -46,8 +70,9 @@ One provider at the root, typed hooks everywhere else. No boilerplate.
 loading, refetch }`. Preserves existing data on fetch errors to prevent UI flash.
 - **useMutation:** mutation hook returning `[trigger, state]`. Loading/error/data
   tracked per invocation.
-- **Stale-closure safe:** client re-creates when `baseUrl` or `getHeaders` change,
-  so hooks always see the latest config.
+- **Stable client:** the client changes only with `baseUrl`. Each request reads the
+  latest `getHeaders`, so an inline function sends fresh headers without a refetch.
+  A query that runs again aborts the request it replaces.
 
 ## Requirements
 
@@ -195,7 +220,9 @@ function useMutation<T, V>(
 ];
 ```
 
-Returns a trigger function and the current state.
+Returns a trigger function and the current state. Pass every value the mutation
+needs through `vars`, because the trigger keeps the `mutator` from an earlier
+render.
 
 ## Local development
 
